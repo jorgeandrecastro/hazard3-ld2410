@@ -1,6 +1,6 @@
 [package]
 name = "embassy-ld2410"
-version = "0.1.1"
+version = "0.2.0"
 authors = ["Jorge Andre Castro <jorgeandrecastro@example.com>"]
 edition = "2024"
 description = "Async driver for LD2410C Human Presence Radar using Embassy and UART"
@@ -25,11 +25,15 @@ rp235xa = ["embassy-rp/rp235xa"]
 rp235xb = ["embassy-rp/rp235xb"]
 defmt   = ["dep:defmt"]
 
-[package.metadata.docs.rs]
-all-features = true
-targets = ["thumbv6m-none-eabi", "thumbv8m.main-none-eabi"]
+
 
 [profile.release]
 codegen-units = 1
 debug = 2
 lto = true
+
+[package.metadata.docs.rs]
+default-target = "thumbv8m.main-none-eabihf"
+targets = ["thumbv8m.main-none-eabihf"]
+no-default-features = true
+features = ["rp235xa"]

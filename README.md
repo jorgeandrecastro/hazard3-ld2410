@@ -61,7 +61,7 @@ LD2410C GND →  Pico GND
 
 ```toml
 [dependencies]
-embassy-ld2410 = "0.1.1"
+embassy-ld2410 = "0.2.0"
 
 [features]
 rp235xa = ["embassy-ld2410/rp235xa"]  # Pico 2
