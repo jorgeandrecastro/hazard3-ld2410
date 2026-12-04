@@ -1,30 +1,32 @@
 [package]
-name = "embassy-ld2410"
+name = "hazard3-embassy"
 version = "0.2.0"
-authors = ["Jorge Andre Castro <jorgeandrecastro@example.com>"]
+authors = ["Jorge Andre Castro"]
 edition = "2024"
-description = "Async driver for LD2410C Human Presence Radar using Embassy and UART"
-license = "GPL-2.0-or-later"
-repository = "https://github.com/jorgeandrecastro/embassy-ld2410"
+description = "Async Embassy and Hazard 3 HAL driver for the LD2410C human presence radar"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/jorgeandrecastro/hazard3-ld2410"
 readme = "README.md"
-keywords = ["embassy", "ld2410", "radar", "rp2040", "rp2350"]
+keywords = ["hazard3", "embassy", "ld2410", "radar", "rp2350"]
 categories = ["embedded", "no-std", "hardware-support"]
+documentation = "https://docs.rs/hazard3-embassy"
 
 [dependencies]
-embassy-rp = { version = "0.10" }
+
 defmt = { version = "1.0", optional = true }
-
-
 embedded-io-async = "0.7"
-
+hazard3-rp-backend = { package = "hazard3-rp", version = "0.2", optional = true }
+embassy-rp = { version = "0.10", optional = true }
 
 [features]
-default = []
-rp2040  = ["embassy-rp/rp2040"]
-rp235xa = ["embassy-rp/rp235xa"]
-rp235xb = ["embassy-rp/rp235xb"]
+default = ["hal-hazard3", "rp235xa"]
+hal-hazard3 = ["dep:hazard3-rp-backend"]
+hal-upstream = ["dep:embassy-rp"]
+rp2040 = ["embassy-rp?/rp2040"]
+rp235xa = ["hazard3-rp-backend?/rp235xa", "embassy-rp?/rp235xa"]
+rp235xb = ["hazard3-rp-backend?/rp235xb", "embassy-rp?/rp235xb"]
+rp235x = ["rp235xa"]
 defmt   = ["dep:defmt"]
-
 
 
 [profile.release]
@@ -32,8 +34,3 @@ codegen-units = 1
 debug = 2
 lto = true
 
-[package.metadata.docs.rs]
-default-target = "thumbv8m.main-none-eabihf"
-targets = ["thumbv8m.main-none-eabihf"]
-no-default-features = true
-features = ["rp235xa"]

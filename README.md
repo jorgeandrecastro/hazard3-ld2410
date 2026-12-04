@@ -1,77 +1,76 @@
-# 🛰️ embassy-ld2410
+# hazard3-embassy
 
-[![Crates.io](https://img.shields.io/crates/v/embassy-ld2410.svg)](https://crates.io/crates/embassy-ld2410)
-[![Docs.rs](https://docs.rs/embassy-ld2410/badge.svg)](https://docs.rs/embassy-ld2410)
-[![License: GPL-2.0-or-later](https://img.shields.io/badge/License-GPL--2.0--or--later-blue.svg)](https://www.gnu.org/licenses/gpl-2.0-or-later)
+[![Crates.io](https://img.shields.io/crates/v/hazard3-embassy.svg)](https://crates.io/crates/hazard3-embassy)
+[![Docs.rs](https://docs.rs/hazard3-embassy/badge.svg)](https://docs.rs/hazard3-embassy)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![Platform: RP2040/RP2350](https://img.shields.io/badge/Platform-RP2040%20%7C%20RP2350-orange.svg)](https://www.raspberrypi.com/)
-[![Embedded: Rust](https://img.shields.io/badge/Embedded-Rust-black?logo=rust)](https://www.rust-lang.org/)
 
-Driver `no_std` asynchrone pour le radar de présence humaine **LD2410C** (24GHz FMCW),
-conçu pour l'écosystème [Embassy](https://embassy.dev) sur RP2040 et RP2350.
+An asynchronous `no_std` Rust driver for the Hi-Link **LD2410C** 24 GHz millimeter-wave human presence radar. The library supports the Embassy async ecosystem and provides optional backends for the RP2040 and RP2350 families.
 
----
+## Features
 
-## 📖 Description
+- Fully asynchronous API using `async`/`await`
+- `no_std` and allocation-free operation
+- Automatic LD2410C frame-header synchronization
+- Corrupt-frame and desynchronization recovery
+- Optional `defmt` logging support
+- RP2040 and RP2350-A/RP2350-B support
+- Hazard 3 HAL and upstream Embassy RP HAL backend selection
 
-Le **LD2410C** est un module radar haute sensibilité qui surpasse les capteurs PIR
-traditionnels. Il détecte les **mouvements actifs** ainsi que les **micro-mouvements**
-(respiration) d'une personne totalement immobile, jusqu'à 6 mètres de distance.
+## Hardware
 
-Ce driver parse le protocole série binaire du LD2410C avec synchronisation automatique
-sur le header de trame, rendant l'intégration robuste même en cas de démarrage
-au milieu d'une trame.
+| Parameter | Specification |
+| :--- | :--- |
+| Interface | UART |
+| Baud rate | 256,000 baud |
+| Supply voltage | 5 V |
+| Logic level | 3.3 V |
+| Radar frequency | 24 GHz FMCW |
+| Maximum detection range | Approximately 6 m |
+| Output frame rate | Approximately 10 Hz |
 
----
+### UART0 wiring
 
-## ✨ Caractéristiques
+| LD2410C | RP2040/RP2350 |
+| :--- | :--- |
+| TX | GP1 (UART0 RX) |
+| RX | GP0 (UART0 TX) |
+| VCC | VBUS, 5 V |
+| GND | Ground |
 
-- ✅ Entièrement asynchrone (`async/await`, Embassy)
-- ✅ Zéro allocation (`no_std`, `no_alloc`)
-- ✅ Synchronisation automatique sur header de trame
-- ✅ Résilience aux trames corrompues (réessai silencieux)
-- ✅ Support optionnel de `defmt`
-- ✅ Compatible RP2040, RP2350-A, RP2350-B
+## Installation
 
----
-
-## 🛠️ Spécifications Matérielles
-
-| Paramètre        | Valeur                        |
-| :--------------- | :---------------------------- |
-| Interface        | UART                          |
-| Baudrate         | 256 000 bps (fixe)            |
-| Tension          | 5V (VCC)                      |
-| Niveau logique   | 3.3V (compatible Pico)        |
-| Fréquence radar  | 24 GHz FMCW                   |
-| Portée max       | ~6 mètres                     |
-| Fréquence trame  | ~10 Hz                        |
-
-### Câblage (UART0)
-
-```text
-LD2410C TX  →  Pico GP1 (RX)
-LD2410C RX  →  Pico GP0 (TX)
-LD2410C VCC →  Pico VBUS (pin 40, 5V)
-LD2410C GND →  Pico GND
-```
-
----
-
-## 📦 Installation
+Add the library to your application:
 
 ```toml
 [dependencies]
-embassy-ld2410 = "0.2.0"
-
-[features]
-rp235xa = ["embassy-ld2410/rp235xa"]  # Pico 2
-rp2040  = ["embassy-ld2410/rp2040"]   # Pico 1
-rp235xb = ["embassy-rp/rp235xb"]
+hazard3-embassy = "0.2.0"
 ```
 
----
+The default configuration uses the Hazard 3 RP2350A backend. To select a different target or HAL backend explicitly:
 
-## 🚀 Exemple Complet
+```toml
+[dependencies.hazard3-embassy]
+version = "0.2.0"
+default-features = false
+features = ["hal-hazard3", "rp235xa"]
+```
+
+### Available features
+
+| Feature | Purpose |
+| :--- | :--- |
+| `rp2040` | RP2040 target |
+| `rp235xa` | RP2350A target |
+| `rp235xb` | RP2350B target |
+| `rp235x` | Alias for `rp235xa` |
+| `hal-hazard3` | Hazard 3 `hazard3-rp` backend |
+| `hal-upstream` | Upstream `embassy-rp` backend |
+| `defmt` | `defmt` logging support |
+
+## Usage
+
+Configure the UART for 256,000 baud, then read decoded presence data:
 
 ```rust
 #![no_std]
@@ -79,19 +78,18 @@ rp235xb = ["embassy-rp/rp235xb"]
 
 use embassy_executor::Spawner;
 use embassy_rp::bind_interrupts;
-use embassy_rp::uart::{
-    BufferedUart, BufferedInterruptHandler,
-    Config as UartConfig,
-};
 use embassy_rp::peripherals::UART0;
-use embassy_ld2410::{Ld2410, TargetState};
+use embassy_rp::uart::{
+    BufferedInterruptHandler, BufferedUart, Config as UartConfig,
+};
+use hazard3_embassy::{Ld2410, TargetState};
 use static_cell::StaticCell;
 
 bind_interrupts!(struct Irqs {
     UART0_IRQ => BufferedInterruptHandler<UART0>;
 });
 
-static TX_BUF: StaticCell<[u8; 16]>  = StaticCell::new();
+static TX_BUF: StaticCell<[u8; 16]> = StaticCell::new();
 static RX_BUF: StaticCell<[u8; 256]> = StaticCell::new();
 
 #[embassy_executor::main]
@@ -103,8 +101,8 @@ async fn main(_spawner: Spawner) {
 
     let uart = BufferedUart::new(
         p.UART0,
-        p.PIN_0,  // TX → LD2410C RX
-        p.PIN_1,  // RX → LD2410C TX
+        p.PIN_0,
+        p.PIN_1,
         Irqs,
         TX_BUF.init([0u8; 16]),
         RX_BUF.init([0u8; 256]),
@@ -115,25 +113,37 @@ async fn main(_spawner: Spawner) {
 
     loop {
         match radar.read_presence().await {
-            Ok(data) => {
-                match data.target_state {
-                    Some(TargetState::Moving)   => { /* mouvement détecté */ }
-                    Some(TargetState::Static)   => { /* présence immobile */ }
-                    Some(TargetState::Combined) => { /* mouvement + statique */ }
-                    _                           => { /* aucune présence */ }
+            Ok(data) => match data.target_state {
+                Some(TargetState::Moving) => {
+                    // Active movement detected
                 }
-                // data.detection_distance en cm
-                // data.moving_energy / data.static_energy : 0-100
+                Some(TargetState::Static) => {
+                    // A stationary person or micro-movement detected
+                }
+                Some(TargetState::Combined) => {
+                    // Moving and stationary targets detected
+                }
+                _ => {
+                    // No presence detected
+                }
+            },
+            Err(_) => {
+                // The UART read failed; handle or retry as appropriate
             }
-            Err(_) => { /* réessaie automatiquement */ }
         }
     }
 }
 ```
 
----
+## License
 
-## ⚖️ Licence
+Licensed under either of:
 
-Copyright (C) 2026 Jorge Andre Castro  
-Distribué sous licence [GPL-2.0-or-later](https://www.gnu.org/licenses/gpl-2.0-or-later).
+- [MIT License](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+at your option.
+
+## Author
+
+Jorge Andre Castro

@@ -1,40 +1,41 @@
 // Copyright (C) 2026 Jorge Andre Castro
-// GPL-2.0-or-later
 
-//! # embassy-ld2410
+
+//! # hazard3-embassy
 //!
-//! Driver `no_std` asynchrone pour le radar de présence humaine **LD2410C** (24GHz FMCW).
-//! Conçu pour l'écosystème [Embassy](https://embassy.dev) sur RP2040 et RP2350.
+//! An asynchronous `no_std` driver for the **LD2410C** 24 GHz FMCW human presence
+//! radar, designed for the [Embassy](https://embassy.dev) ecosystem on RP2040
+//! and RP2350 platforms.
 //!
-//! ## Caractéristiques
+//! ## Features
 //!
-//! - Entièrement asynchrone (`async/await`)
-//! - Zéro allocation dynamique (`no_std`, `no_alloc`)
-//! - Synchronisation automatique sur le header de trame
-//! - Support optionnel de `defmt` pour le logging embarqué
-//! - Compatible RP2040, RP2350-A et RP2350-B
+//! - Fully asynchronous API (`async`/`await`)
+//! - Allocation-free operation (`no_std`, `no_alloc`)
+//! - Automatic frame-header synchronization
+//! - Optional `defmt` logging support
+//! - RP2040, RP2350-A, and RP2350-B support
 //!
-//! ## Format de trame LD2410C
+//! ## LD2410C frame format
 //!
 //! ```text
 //! Offset  Taille  Description
 //! ------  ------  -----------
 //! 0..4    4       Header  : F4 F3 F2 F1
-//! 4..6    2       Longueur: 0D 00 (13 bytes)
+//! 4..6    2       Length  : 0D 00 (13 bytes)
 //! 6       1       Type    : 02
-//! 7       1       Marqueur: AA
-//! 8       1       État cible (0=aucun, 1=mouvement, 2=statique, 3=combiné)
-//! 9..11   2       Distance mouvement (cm, little-endian)
-//! 11      1       Énergie mouvement (0-100)
-//! 12..14  2       Distance statique (cm, little-endian)
-//! 14      1       Énergie statique (0-100)
-//! 15..17  2       Distance détection (cm, little-endian)
+//! 7       1       Marker  : AA
+//! 8       1       Target state (0=none, 1=moving, 2=static, 3=combined)
+//! 9..11   2       Moving distance (cm, little-endian)
+//! 11      1       Moving energy (0-100)
+//! 12..14  2       Static distance (cm, little-endian)
+//! 14      1       Static energy (0-100)
+//! 15..17  2       Detection distance (cm, little-endian)
 //! 17      1       Tail : 55
 //! 18      1       Checksum
 //! 19..23  4       Footer : F8 F7 F6 F5
 //! ```
 //!
-//! ## Câblage
+//! ## Wiring
 //!
 //! ```text
 //! LD2410C TX  →  Pico GP1 (RX)
@@ -43,13 +44,13 @@
 //! LD2410C GND →  Pico GND
 //! ```
 //!
-//! ## Exemple d'utilisation
+//! ## Usage example
 //!
 //! ```rust,no_run
-//! use embassy_rp::bind_interrupts;
-//! use embassy_rp::uart::{BufferedUart, BufferedInterruptHandler, Config as UartConfig};
-//! use embassy_rp::peripherals::UART0;
-//! use embassy_ld2410::{Ld2410, TargetState};
+//! use hazard3_rp::bind_interrupts;
+//! use hazard3_rp::uart::{BufferedUart, BufferedInterruptHandler, Config as UartConfig};
+//! use hazard3_rp::peripherals::UART0;
+//! use hazard3_embassy::{Ld2410, TargetState};
 //! use static_cell::StaticCell;
 //!
 //! bind_interrupts!(struct Irqs {
@@ -59,7 +60,7 @@
 //! static TX_BUF: StaticCell<[u8; 16]>  = StaticCell::new();
 //! static RX_BUF: StaticCell<[u8; 256]> = StaticCell::new();
 //!
-//! # async fn example(p: embassy_rp::Peripherals) {
+//! # async fn example(p: hazard3_rp::Peripherals) {
 //! let mut uart_config = UartConfig::default();
 //! uart_config.baudrate = 256_000;
 //!
@@ -79,13 +80,13 @@
 //!     match radar.read_presence().await {
 //!         Ok(data) => {
 //!             match data.target_state {
-//!                 Some(TargetState::Moving)   => { /* cible en mouvement */ }
-//!                 Some(TargetState::Static)   => { /* cible immobile */ }
-//!                 Some(TargetState::Combined) => { /* les deux */ }
-//!                 _                           => { /* aucune présence */ }
+//!                 Some(TargetState::Moving)   => { /* moving target */ }
+//!                 Some(TargetState::Static)   => { /* stationary target */ }
+//!                 Some(TargetState::Combined) => { /* both target types */ }
+//!                 _                           => { /* no presence */ }
 //!             }
 //!         }
-//!         Err(_) => { /* erreur UART, réessaie automatiquement */ }
+//!         Err(_) => { /* UART error; retry */ }
 //!     }
 //! }
 //! # }
@@ -96,108 +97,113 @@
 
 pub mod error;
 use error::Ld2410Error;
-use embassy_rp::uart::BufferedUartRx;
 use embedded_io_async::Read;
 
-/// État de détection retourné par le radar LD2410C.
+/// Detection state reported by the LD2410C radar.
 ///
-/// Le LD2410C distingue les cibles en mouvement actif des cibles
-/// statiques (micro-mouvements de respiration).
+/// The LD2410C distinguishes actively moving targets from stationary targets
+/// detected through micro-movement, such as breathing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum TargetState {
-    /// Aucune présence détectée dans la zone de couverture.
+    /// No presence detected in the coverage area.
     None     = 0x00,
-    /// Cible en mouvement actif détectée.
+    /// An actively moving target was detected.
     Moving   = 0x01,
-    /// Cible statique (immobile, respiration) détectée.
+    /// A stationary target or micro-movement was detected.
     Static   = 0x02,
-    /// Cibles statiques et en mouvement simultanément détectées.
+    /// Moving and stationary targets were detected simultaneously.
     Combined = 0x03,
 }
 
-/// Données de présence décodées depuis une trame LD2410C.
+/// Presence data decoded from an LD2410C frame.
 ///
-/// Toutes les distances sont exprimées en centimètres.
-/// Les valeurs d'énergie sont comprises entre 0 et 100.
+/// All distances are expressed in centimeters.
+/// Energy values range from 0 to 100.
 #[derive(Debug, Default, Clone, Copy)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct PresenceData {
-    /// État actuel de la cible détectée.
+    /// Current target state.
     pub target_state: Option<TargetState>,
 
-    /// Distance de la cible en mouvement (cm).
+    /// Moving-target distance in centimeters.
     pub moving_distance: u16,
 
-    /// Énergie du signal de mouvement (0–100).
+    /// Moving-signal energy, from 0 to 100.
     pub moving_energy: u8,
 
-    /// Distance de la cible statique (cm).
+    /// Stationary-target distance in centimeters.
     pub static_distance: u16,
 
-    /// Énergie du signal statique (0–100).
+    /// Stationary-signal energy, from 0 to 100.
     pub static_energy: u8,
 
-    /// Distance de détection globale calculée par le module (cm).
+    /// Overall detection distance calculated by the module, in centimeters.
     pub detection_distance: u16,
 }
 
-/// Driver asynchrone pour le radar de présence humaine LD2410C.
+/// Asynchronous driver for the LD2410C human presence radar.
 ///
-/// Utilise un [`BufferedUartRx`] pour recevoir les trames UART
-/// sans bloquer l'exécuteur Embassy.
+/// Uses an async UART receive type implementing [`Read`] to receive frames
+/// without blocking the Embassy executor.
 ///
-/// # Création
+/// # Construction
 ///
-/// Construire via [`Ld2410::new`] en passant le canal RX d'un
-/// [`BufferedUart`](embassy_rp::uart::BufferedUart) configuré à **256 000 bauds**.
-pub struct Ld2410 {
-    rx: BufferedUartRx,
+/// Construct an instance with [`Ld2410::new`] using the receive channel from a
+/// UART receive channel configured for **256,000 baud**.
+pub struct Ld2410<R>
+where
+    R: Read,
+{
+    rx: R,
 }
 
-impl Ld2410 {
-    /// Crée un nouveau driver LD2410C.
+impl<R> Ld2410<R>
+where
+    R: Read,
+{
+    /// Creates a new LD2410C driver.
     ///
-    /// # Paramètres
+    /// # Parameters
     ///
-    /// - `rx` : canal RX d'un `BufferedUart` configuré à 256 000 bauds.
+    /// - `rx`: UART receive channel configured for 256,000 baud.
     ///
-    /// # Exemple
+    /// # Example
     ///
     /// ```rust,no_run
-    /// # use embassy_rp::uart::BufferedUartRx;
-    /// # use embassy_ld2410::Ld2410;
-    /// # fn example(rx: BufferedUartRx) {
+    /// # use embedded_io_async::Read;
+    /// # use hazard3_embassy::Ld2410;
+    /// # fn example<R: Read>(rx: R) {
     /// let mut radar = Ld2410::new(rx);
     /// # }
     /// ```
-    pub fn new(rx: BufferedUartRx) -> Self {
+    pub fn new(rx: R) -> Self {
         Self { rx }
     }
 
-    /// Lit et décode la prochaine trame de présence valide.
+    /// Reads and decodes the next valid presence frame.
     ///
-    /// Cette méthode se synchronise automatiquement sur le header
-    /// `F4 F3 F2 F1` et réessaie silencieusement en cas de trame
-    /// corrompue. Elle ne retourne une erreur que si l'UART échoue.
+    /// This method synchronizes automatically on the `F4 F3 F2 F1` header and
+    /// silently retries corrupted frames. It returns an error only when the UART
+    /// read fails.
     ///
-    /// # Retour
+    /// # Returns
     ///
-    /// - `Ok(PresenceData)` : trame valide décodée.
-    /// - `Err(Ld2410Error::UartError)` : erreur de lecture UART.
+    /// - `Ok(PresenceData)`: valid decoded frame.
+    /// - `Err(Ld2410Error::UartError)`: UART read error.
     ///
-    /// # Exemple
+    /// # Example
     ///
     /// ```rust,no_run
-    /// # use embassy_ld2410::{Ld2410, TargetState};
+    /// # use hazard3_embassy::{Ld2410, TargetState};
     /// # async fn example(mut radar: Ld2410) {
     /// match radar.read_presence().await {
     ///     Ok(data) => {
     ///         if data.target_state == Some(TargetState::Moving) {
-    ///             // présence en mouvement détectée
+    ///             // Moving presence detected
     ///         }
     ///     }
-    ///     Err(_) => { /* erreur UART */ }
+    ///     Err(_) => { /* UART error */ }
     /// }
     /// # }
     /// ```
@@ -224,7 +230,7 @@ impl Ld2410 {
                 buf[i] = b[0];
             }
 
-            // Validation du marqueur de données (0xAA à offset 3)
+            // Validate the data marker (0xAA at payload offset 3)
             if buf[3] != 0xAA { continue; }
 
             // Validation du footer F8 F7 F6 F5 (offset 15..19)
