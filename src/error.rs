@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Jorge Andre Castro
 
 
-//! Errors returned by the [`hazard3-embassy`](crate) driver.
+//! Errors returned by the [`hazard3-ld2410`](crate) driver.
 
 /// Errors that can occur while communicating with the LD2410C.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

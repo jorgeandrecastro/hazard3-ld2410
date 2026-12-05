@@ -541,16 +541,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4f467dd6dccf739c208452f8014c75c18bb8301b050ad1cfb27153803edb0f51"
 
 [[package]]
-name = "hazard3-embassy"
-version = "0.2.0"
-dependencies = [
- "defmt",
- "embassy-rp",
- "embedded-io-async 0.7.0",
- "hazard3-rp",
-]
-
-[[package]]
 name = "hazard3-embedded-hal"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -572,6 +562,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d62b1a1a31e923cb9a04cbe221f6aec2b51676e055be001659821479dc850021"
 dependencies = [
  "critical-section",
+]
+
+[[package]]
+name = "hazard3-ld2410"
+version = "0.2.0"
+dependencies = [
+ "defmt",
+ "embassy-rp",
+ "embedded-io-async 0.7.0",
+ "hazard3-rp",
 ]
 
 [[package]]

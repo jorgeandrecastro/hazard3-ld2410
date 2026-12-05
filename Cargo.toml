@@ -1,15 +1,15 @@
 [package]
-name = "hazard3-embassy"
+name = "hazard3-ld2410"
 version = "0.2.0"
 authors = ["Jorge Andre Castro"]
 edition = "2024"
-description = "Async  Hazard 3 and embassy (optional) HAL driver for the LD2410C human presence radar"
+description = "Async Hazard 3 and Embassy HAL driver for the LD2410C human presence radar"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/jorgeandrecastro/hazard3-ld2410"
 readme = "README.md"
 keywords = ["hazard3", "embassy", "ld2410", "radar", "rp2350"]
 categories = ["embedded", "no-std", "hardware-support"]
-documentation = "https://docs.rs/hazard3-embassy"
+documentation = "https://docs.rs/hazard3-ld2410"
 
 [dependencies]
 

@@ -1,11 +1,11 @@
 // Copyright (C) 2026 Jorge Andre Castro
 
 
-//! # hazard3-embassy
+//! # hazard3-ld2410
+
 //!
 //! An asynchronous `no_std` driver for the **LD2410C** 24 GHz FMCW human presence
-//! radar, designed for the [Embassy](https://embassy.dev) ecosystem on RP2040
-//! and RP2350 platforms.
+//! radar, designed for the Hazard 3 and Embassy ecosystems on RP2040 and RP2350 platforms.
 //!
 //! ## Features
 //!
@@ -47,53 +47,28 @@
 //! ## Usage example
 //!
 //! ```rust,no_run
-//! use hazard3_rp::bind_interrupts;
-//! use hazard3_rp::uart::{BufferedUart, BufferedInterruptHandler, Config as UartConfig};
-//! use hazard3_rp::peripherals::UART0;
-//! use hazard3_embassy::{Ld2410, TargetState};
-//! use static_cell::StaticCell;
+//! use hazard3_ld2410::{Ld2410, TargetState};
+//! use embedded_io_async::Read;
 //!
-//! bind_interrupts!(struct Irqs {
-//!     UART0_IRQ => BufferedInterruptHandler<UART0>;
-//! });
-//!
-//! static TX_BUF: StaticCell<[u8; 16]>  = StaticCell::new();
-//! static RX_BUF: StaticCell<[u8; 256]> = StaticCell::new();
-//!
-//! # async fn example(p: hazard3_rp::Peripherals) {
-//! let mut uart_config = UartConfig::default();
-//! uart_config.baudrate = 256_000;
-//!
-//! let uart = BufferedUart::new(
-//!     p.UART0,
-//!     p.PIN_0,  // TX
-//!     p.PIN_1,  // RX
-//!     Irqs,
-//!     TX_BUF.init([0u8; 16]),
-//!     RX_BUF.init([0u8; 256]),
-//!     uart_config,
-//! );
-//! let (_tx, rx) = uart.split();
-//! let mut radar = Ld2410::new(rx);
-//!
-//! loop {
+//! async fn example<R: Read>(rx: R) {
+//!     let mut radar = Ld2410::new(rx);
 //!     match radar.read_presence().await {
-//!         Ok(data) => {
-//!             match data.target_state {
-//!                 Some(TargetState::Moving)   => { /* moving target */ }
-//!                 Some(TargetState::Static)   => { /* stationary target */ }
-//!                 Some(TargetState::Combined) => { /* both target types */ }
-//!                 _                           => { /* no presence */ }
-//!             }
-//!         }
-//!         Err(_) => { /* UART error; retry */ }
+//!         Ok(data) => match data.target_state {
+//!             Some(TargetState::Moving) => { /* moving target */ }
+//!             Some(TargetState::Static) => { /* stationary target */ }
+//!             Some(TargetState::Combined) => { /* both target types */ }
+//!             _ => { /* no presence */ }
+//!         },
+//!         Err(_) => { /* UART error */ }
 //!     }
 //! }
-//! # }
 //! ```
 
 #![no_std]
 #![forbid(unsafe_code)]
+
+#[cfg(all(feature = "hal-hazard3", feature = "hal-upstream"))]
+compile_error!("select only one backend: `hal-hazard3` or `hal-upstream`");
 
 pub mod error;
 use error::Ld2410Error;
@@ -145,7 +120,7 @@ pub struct PresenceData {
 /// Asynchronous driver for the LD2410C human presence radar.
 ///
 /// Uses an async UART receive type implementing [`Read`] to receive frames
-/// without blocking the Embassy executor.
+/// without blocking the executor.
 ///
 /// # Construction
 ///
@@ -172,7 +147,7 @@ where
     ///
     /// ```rust,no_run
     /// # use embedded_io_async::Read;
-    /// # use hazard3_embassy::Ld2410;
+    /// # use hazard3_ld2410::Ld2410;
     /// # fn example<R: Read>(rx: R) {
     /// let mut radar = Ld2410::new(rx);
     /// # }
@@ -195,8 +170,9 @@ where
     /// # Example
     ///
     /// ```rust,no_run
-    /// # use hazard3_embassy::{Ld2410, TargetState};
-    /// # async fn example(mut radar: Ld2410) {
+    /// # use hazard3_ld2410::{Ld2410, TargetState};
+    /// # use embedded_io_async::Read;
+    /// # async fn example<R: Read>(mut radar: Ld2410<R>) {
     /// match radar.read_presence().await {
     ///     Ok(data) => {
     ///         if data.target_state == Some(TargetState::Moving) {
